@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="ボタンを押すだけで、パスワードが何回の試行で破られるかをブラウザ内で体験できる教育サイト。総当たり攻撃と辞書攻撃の仕組みを可視化します。">
+<meta property="og:title" content="パスワード総当たり体験ラボ">
+<meta property="og:description" content="ボタンを押すだけで、パスワードが何回の試行で破られるか体験できます">
+<title>パスワード総当たり体験ラボ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F8F8FA;
+    --panel: #FFFFFF;
+    --terminal-bg: #1A1A2E;
+    --terminal-fg: #E0E0E0;
+    --danger: #E63946;
+    --success: #2EC4B6;
+    --orange: #F4A261;
+    --btn-bg: #2D3142;
+    --btn-hover: #3D4162;
+    --summary-bg: #F0F0F5;
+    --sans: "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: #22222A;
+    font-family: var(--sans);
+    line-height: 1.6;
+  }
+
+  .container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 24px 16px 40px;
+  }
+
+  /* Header */
+  header.site-header {
+    text-align: left;
+    margin-bottom: 24px;
+  }
+  header.site-header h1 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin: 0 0 6px;
+  }
+  header.site-header .subtitle {
+    margin: 0;
+    color: #555;
+    font-size: 0.95rem;
+  }
+
+  section.card {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+
+  h2.section-title {
+    font-size: 1.15rem;
+    margin: 0 0 16px;
+  }
+
+  /* Control panel */
+  .button-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .attack-btn {
+    flex: 1;
+    min-height: 48px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: var(--btn-bg);
+    color: #fff;
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 10px 12px;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  .attack-btn:hover:not(:disabled) {
+    background: var(--btn-hover);
+  }
+  .attack-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: #9A9AA5;
+  }
+  .attack-btn.active {
+    border-color: var(--danger);
+  }
+
+  .target-display {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    background: var(--summary-bg);
+    border-radius: 6px;
+  }
+
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.95rem;
+  }
+  .status-bar .value {
+    font-family: var(--mono);
+    font-weight: 700;
+  }
+
+  /* Live log */
+  .log-area {
+    background: var(--terminal-bg);
+    color: var(--terminal-fg);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    height: 300px;
+    overflow-y: auto;
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 0;
+    white-space: pre;
+  }
+  .log-line {
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  .log-line.match {
+    background: var(--success);
+    color: #fff;
+    font-weight: 700;
+  }
+  .log-note {
+    color: var(--orange);
+  }
+
+  /* Chart */
+  .chart-tabs {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 12px;
+  }
+  .chart-tab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #888;
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    cursor: pointer;
+    padding: 4px 2px;
+  }
+  .chart-tab.active {
+    color: #22222A;
+    border-bottom-color: var(--danger);
+    font-weight: 700;
+  }
+  #result-chart {
+    width: 100%;
+    height: 320px;
+    display: block;
+  }
+
+  /* Summary */
+  section.summary {
+    background: var(--summary-bg);
+  }
+  .summary-block {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .summary-block:last-child { margin-bottom: 0; }
+  .summary-num {
+    flex: 0 0 auto;
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .summary-body h3 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+  .summary-body p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: #333;
+  }
+  .summary-block.empty { display: none; }
+
+  /* Footer */
+  footer.site-footer {
+    font-size: 0.78rem;
+    color: #777;
+    text-align: center;
+    line-height: 1.7;
+  }
+
+  /* Screen-reader only */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .button-row { flex-direction: column; }
+    .log-area { height: 200px; }
+    #result-chart { height: 260px; }
+    header.site-header h1 { font-size: 1.5rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header class="site-header">
+    <h1>パスワード総当たり体験ラボ</h1>
+    <p class="subtitle">ボタンを押すだけで、パスワードが何回の試行で破られるか体験できます</p>
+  </header>
+
+  <!-- Control panel -->
+  <section class="card" aria-label="操作パネル">
+    <div class="button-row">
+      <button type="button" id="btn-brute-4" class="attack-btn"
+              aria-label="4桁の数字でパスワード総当たりを開始">4桁の数字を総当たり</button>
+      <button type="button" id="btn-brute-6" class="attack-btn"
+              aria-label="6桁の数字でパスワード総当たりを開始">6桁の数字を総当たり</button>
+      <button type="button" id="btn-dict" class="attack-btn"
+              aria-label="辞書攻撃を開始">辞書攻撃を試す</button>
+    </div>
+
+    <div class="target-display" id="target-display">正解: ●●●●（実行後に表示）</div>
+
+    <div class="status-bar">
+      <div>試行回数: <span class="value" id="attempt-count">0</span></div>
+      <div>経過時間: <span class="value" id="elapsed-time">0.00</span> 秒</div>
+    </div>
+  </section>
+
+  <!-- Live log -->
+  <section class="card" aria-label="ライブログ">
+    <h2 class="section-title">ライブログ</h2>
+    <div class="log-area" id="log-area" role="log" aria-live="off"></div>
+  </section>
+
+  <!-- Chart -->
+  <section class="card" aria-label="結果グラフ">
+    <h2 class="section-title">結果グラフ</h2>
+    <div class="chart-tabs">
+      <button type="button" class="chart-tab active" id="tab-attempts" data-mode="attempts">試行回数</button>
+      <button type="button" class="chart-tab" id="tab-time" data-mode="time">所要時間</button>
+    </div>
+    <canvas id="result-chart" width="760" height="320"
+            aria-label="攻撃結果の棒グラフ" role="img"></canvas>
+    <table class="sr-only" aria-label="攻撃結果の比較">
+      <thead>
+        <tr><th>攻撃方法</th><th>正解</th><th>試行回数</th><th>所要時間</th></tr>
+      </thead>
+      <tbody id="result-table-body"></tbody>
+    </table>
+  </section>
+
+  <!-- Summary -->
+  <section class="card summary" aria-label="まとめ">
+    <h2 class="section-title">まとめ</h2>
+    <div class="summary-block" id="summary-1">
+      <div class="summary-num">①</div>
+      <div class="summary-body">
+        <h3>分かったこと</h3>
+        <p id="summary-1-body">まだ実験を行っていません。上のボタンを押して攻撃を体験してみてください。</p>
+      </div>
+    </div>
+    <div class="summary-block empty" id="summary-2">
+      <div class="summary-num">②</div>
+      <div class="summary-body">
+        <h3>だから危険</h3>
+        <p id="summary-2-body"></p>
+      </div>
+    </div>
+    <div class="summary-block empty" id="summary-3">
+      <div class="summary-num">③</div>
+      <div class="summary-body">
+        <h3>こうすれば安全</h3>
+        <p id="summary-3-body"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <p>⚠ この実験はブラウザ内のシミュレーションです。実際のシステムへの不正アクセスは法律で禁止されています。<br>
+    教育目的で作成されたコンテンツです。</p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ============================================================
+   * データ定義
+   * ============================================================ */
+  var DICTIONARY = [
+    "123456", "password", "123456789", "12345678", "12345",
+    "1234567", "1234567890", "qwerty", "abc123", "111111",
+    "123123", "admin", "letmein", "welcome", "monkey",
+    "master", "dragon", "login", "princess", "football",
+    "shadow", "sunshine", "trustno1", "iloveyou", "batman",
+    "access", "hello", "charlie", "donald", "password1",
+    "qwerty123", "aa123456", "password123", "1q2w3e4r", "qwertyuiop",
+    "superman", "asdfghjkl", "zaq1zaq1", "passw0rd", "1qaz2wsx"
+  ];
+
+  var TYPE_META = {
+    "brute-4": { color: "#E63946", label: "4桁 総当たり" },
+    "brute-6": { color: "#F4A261", label: "6桁 総当たり" },
+    "dict":    { color: "#2EC4B6", label: "辞書攻撃" }
+  };
+
+  var MAX_BARS = 8;
+
+  var prefersReducedMotion = window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ============================================================
+   * ユーティリティ
+   * ============================================================ */
+  function pad(num, width) {
+    var s = String(num);
+    while (s.length < width) s = "0" + s;
+    return s;
+  }
+
+  function formatNumber(n) {
+    return n.toLocaleString("en-US");
+  }
+
+  /* ============================================================
+   * 正解パスワード生成
+   * ============================================================ */
+  function makeBruteTarget(digits) {
+    var max = Math.pow(10, digits);
+    return pad(Math.floor(Math.random() * max), digits);
+  }
+
+  function makeDictTarget() {
+    return DICTIONARY[Math.floor(Math.random() * DICTIONARY.length)];
+  }
+
+  /* ============================================================
+   * 総当たりエンジン
+   * ============================================================ */
+  function BruteForceRunner(opts) {
+    var target = opts.target;
+    var digits = opts.digits;
+    var onTick = opts.onTick;
+    var onComplete = opts.onComplete;
+    var chunkSize = digits === 4 ? 500 : 10000;
+    var maxNum = Math.pow(10, digits) - 1;
+
+    var candidateNum = 0;
+    var attempts = 0;
+    var startTime = performance.now();
+
+    function step() {
+      var i = 0;
+      for (; i < chunkSize; i++) {
+        var candidate = pad(candidateNum, digits);
+        attempts++;
+        if (candidate === target) {
+          onComplete({
+            attempts: attempts,
+            timeMs: performance.now() - startTime,
+            target: target,
+            lastCandidate: candidate
+          });
+          return;
+        }
+        if (candidateNum >= maxNum) {
+          // 理論上ありえない安全弁
+          onComplete({
+            attempts: attempts,
+            timeMs: performance.now() - startTime,
+            target: target,
+            lastCandidate: candidate,
+            notFound: true
+          });
+          return;
+        }
+        candidateNum++;
+      }
+      onTick({
+        attempts: attempts,
+        candidate: pad(candidateNum - 1, digits),
+        timeMs: performance.now() - startTime
+      });
+      requestAnimationFrame(step);
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  /* ============================================================
+   * 辞書攻撃エンジン
+   * ============================================================ */
+  function DictionaryRunner(opts) {
+    var target = opts.target;
+    var dictionary = opts.dictionary;
+    var onTick = opts.onTick;
+    var onComplete = opts.onComplete;
+    var chunkSize = 5;
+
+    var index = 0;
+    var attempts = 0;
+    var startTime = performance.now();
+
+    function step() {
+      var i = 0;
+      for (; i < chunkSize && index < dictionary.length; i++) {
+        var candidate = dictionary[index];
+        attempts++;
+        onTick({
+          attempts: attempts,
+          candidate: candidate,
+          timeMs: performance.now() - startTime,
+          force: true
+        });
+        if (candidate === target) {
+          onComplete({
+            attempts: attempts,
+            timeMs: performance.now() - startTime,
+            target: target,
+            lastCandidate: candidate
+          });
+          return;
+        }
+        index++;
+      }
+      if (index >= dictionary.length) {
+        onComplete({
+          attempts: attempts,
+          timeMs: performance.now() - startTime,
+          target: target,
+          lastCandidate: dictionary[dictionary.length - 1],
+          notFound: true
+        });
+        return;
+      }
+      requestAnimationFrame(step);
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  /* ============================================================
+   * ResultStore
+   * ============================================================ */
+  var results = [];
+  var typeCounters = { "brute-4": 0, "brute-6": 0, "dict": 0 };
+
+  function addResult(type, target, attempts, timeMs) {
+    typeCounters[type]++;
+    var meta = TYPE_META[type];
+    results.push({
+      id: type + "-" + typeCounters[type],
+      label: meta.label,
+      type: type,
+      target: target,
+      attempts: attempts,
+      timeMs: timeMs,
+      color: meta.color
+    });
+    if (results.length > MAX_BARS) {
+      results.shift();
+    }
+  }
+
+  /* ============================================================
+   * 棒グラフ描画
+   * ============================================================ */
+  var chartMode = "attempts";
+  var canvas = document.getElementById("result-chart");
+
+  function drawChart(results, mode, animProgress) {
+    var ctx = canvas.getContext("2d");
+    var dpr = window.devicePixelRatio || 1;
+    var W = canvas.clientWidth || 760;
+    var H = canvas.clientHeight || 320;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    if (results.length === 0) {
+      ctx.fillStyle = "#999";
+      ctx.font = "14px 'Noto Sans JP', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("攻撃を実行すると、結果がここに表示されます", W / 2, H / 2);
+      return;
+    }
+
+    var margin = { top: 40, right: 20, bottom: 60, left: 70 };
+    var plotW = W - margin.left - margin.right;
+    var plotH = H - margin.top - margin.bottom;
+
+    var values = results.map(function (r) {
+      return mode === "attempts" ? r.attempts : r.timeMs / 1000;
+    });
+    var rawMax = Math.max.apply(null, values);
+    if (rawMax <= 0) rawMax = 1;
+    var maxVal = rawMax * 1.2;
+
+    var n = results.length;
+
+    // グリッド線 + Y軸ラベル
+    var gridCount = 4;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.font = "11px 'JetBrains Mono', monospace";
+    for (var g = 0; g <= gridCount; g++) {
+      var frac = g / gridCount;
+      var y = margin.top + plotH - frac * plotH;
+      var val = maxVal * frac;
+
+      ctx.strokeStyle = "#E0E0E0";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(margin.left, y);
+      ctx.lineTo(margin.left + plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      var labelText;
+      if (mode === "attempts") {
+        labelText = formatNumber(Math.round(val));
+      } else {
+        labelText = val.toFixed(2);
+      }
+      ctx.fillStyle = "#666";
+      ctx.fillText(labelText, margin.left - 8, y);
+    }
+
+    // 棒レイアウト
+    var gapRatio = 0.4;
+    // barWidth = min(60, (plotW - gap*(n+1)) / n) where gap = barWidth*0.4
+    // solve: barWidth*(n + 0.4*(n+1)) = plotW  → capped at 60
+    var idealBar = plotW / (n + gapRatio * (n + 1));
+    var barWidth = Math.min(60, idealBar);
+    var gap = barWidth * gapRatio;
+    var totalWidth = n * barWidth + (n + 1) * gap;
+    var startX = margin.left + (plotW - totalWidth) / 2 + gap;
+
+    for (var i = 0; i < n; i++) {
+      var r = results[i];
+      var v = values[i];
+      var progress = 1;
+      if (animProgress != null && i === n - 1) {
+        progress = animProgress;
+      }
+      var barH = (v / maxVal) * plotH * progress;
+      var x = startX + i * (barWidth + gap);
+      var yTop = margin.top + plotH - barH;
+
+      // 棒（上端角丸）
+      ctx.fillStyle = r.color;
+      roundRectTop(ctx, x, yTop, barWidth, barH, 4);
+      ctx.fill();
+
+      // 数値ラベル
+      if (progress >= 0.999) {
+        ctx.fillStyle = r.color;
+        ctx.font = "bold 12px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        var valLabel = mode === "attempts"
+          ? formatNumber(r.attempts)
+          : (r.timeMs / 1000).toFixed(2);
+        ctx.fillText(valLabel, x + barWidth / 2, yTop - 8);
+      }
+
+      // X軸ラベル（2行）
+      ctx.fillStyle = "#333";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      var labelFont = barWidth < 40 ? "10px" : "11px";
+      ctx.font = labelFont + " 'Noto Sans JP', sans-serif";
+      ctx.fillText(r.label, x + barWidth / 2, margin.top + plotH + 8);
+      ctx.font = labelFont + " 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#666";
+      ctx.fillText(r.target, x + barWidth / 2, margin.top + plotH + 26);
+    }
+  }
+
+  function roundRectTop(ctx, x, y, w, h, r) {
+    if (h < r) r = Math.max(0, h);
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+  }
+
+  function animateChart() {
+    if (prefersReducedMotion) {
+      drawChart(results, chartMode);
+      return;
+    }
+    var duration = 300;
+    var start = performance.now();
+    function frame(now) {
+      var t = Math.min(1, (now - start) / duration);
+      // ease-out
+      var eased = 1 - Math.pow(1 - t, 3);
+      drawChart(results, chartMode, eased);
+      if (t < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ============================================================
+   * 代替テーブル同期
+   * ============================================================ */
+  var tableBody = document.getElementById("result-table-body");
+
+  function rebuildTable() {
+    tableBody.innerHTML = "";
+    for (var i = 0; i < results.length; i++) {
+      var r = results[i];
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + r.label + "</td>" +
+        "<td>" + r.target + "</td>" +
+        "<td>" + formatNumber(r.attempts) + "</td>" +
+        "<td>" + (r.timeMs / 1000).toFixed(2) + " 秒</td>";
+      tableBody.appendChild(tr);
+    }
+  }
+
+  /* ============================================================
+   * まとめセクション更新
+   * ============================================================ */
+  function latestOfType(type) {
+    for (var i = results.length - 1; i >= 0; i--) {
+      if (results[i].type === type) return results[i];
+    }
+    return null;
+  }
+
+  function updateSummary() {
+    if (results.length === 0) return;
+
+    var b4 = latestOfType("brute-4");
+    var b6 = latestOfType("brute-6");
+    var d = latestOfType("dict");
+
+    // ① 分かったこと
+    var lines = [];
+    if (b4) {
+      lines.push("4桁の数字パスワードは " + formatNumber(b4.attempts) +
+        " 回の試行（" + (b4.timeMs / 1000).toFixed(2) + " 秒）で突破されました。");
+    }
+    if (b6) {
+      lines.push("6桁でも " + formatNumber(b6.attempts) +
+        " 回（" + (b6.timeMs / 1000).toFixed(2) + " 秒）で突破されました。");
+    }
+    if (d) {
+      lines.push("よくあるパスワードは辞書攻撃でわずか " + formatNumber(d.attempts) +
+        " 回の試行で見つかりました。");
+    }
+    document.getElementById("summary-1-body").textContent = lines.join(" ");
+
+    // ② だから危険（固定）
+    document.getElementById("summary-2-body").textContent =
+      "短い数字だけのパスワードは、コンピュータにとって一瞬で全パターンを試せる量です。" +
+      "さらに、\"password\" や \"123456\" のようなありふれた語は、" +
+      "攻撃者が最初に試すリストに入っているため、桁数に関係なく即座に破られます。";
+    document.getElementById("summary-2").classList.remove("empty");
+
+    // ③ こうすれば安全（固定）
+    document.getElementById("summary-3-body").textContent =
+      "桁数を増やすと試行回数は指数関数的に増えます（4桁: 1万通り → 6桁: 100万通り → 8桁: 1億通り）。" +
+      "英字・数字・記号を混ぜた12文字以上のパスワードは、現実的な時間では総当たりできません。" +
+      "さらに、辞書に載っていない独自の組み合わせにすることで、辞書攻撃も防げます。";
+    document.getElementById("summary-3").classList.remove("empty");
+  }
+
+  /* ============================================================
+   * UI Controller
+   * ============================================================ */
+  var logArea = document.getElementById("log-area");
+  var targetDisplay = document.getElementById("target-display");
+  var attemptCountEl = document.getElementById("attempt-count");
+  var elapsedTimeEl = document.getElementById("elapsed-time");
+  var buttons = [
+    document.getElementById("btn-brute-4"),
+    document.getElementById("btn-brute-6"),
+    document.getElementById("btn-dict")
+  ];
+
+  var running = false;
+  var longRunNoted = false;
+
+  function setButtonsDisabled(disabled, activeBtn) {
+    buttons.forEach(function (b) {
+      b.disabled = disabled;
+      b.classList.remove("active");
+    });
+    if (disabled && activeBtn) activeBtn.classList.add("active");
+  }
+
+  function clearLog() {
+    logArea.innerHTML = "";
+  }
+
+  function appendLog(attempts, candidate, matched, padWidth) {
+    var line = document.createElement("div");
+    line.className = "log-line" + (matched ? " match" : "");
+    var idx = "[試行 #" + pad(attempts, padWidth) + "]";
+    if (matched) {
+      line.textContent = idx + "  " + candidate + "  ✓ 一致!";
+    } else {
+      line.textContent = idx + "  " + candidate + "  ✗";
+    }
+    logArea.appendChild(line);
+    logArea.scrollTop = logArea.scrollHeight;
+  }
+
+  function appendNote(text) {
+    var line = document.createElement("div");
+    line.className = "log-line log-note";
+    line.textContent = text;
+    logArea.appendChild(line);
+    logArea.scrollTop = logArea.scrollHeight;
+  }
+
+  function updateStatus(attempts, timeMs) {
+    attemptCountEl.textContent = formatNumber(attempts);
+    elapsedTimeEl.textContent = (timeMs / 1000).toFixed(2);
+  }
+
+  function startAttack(type) {
+    if (running) return;
+    running = true;
+    longRunNoted = false;
+
+    clearLog();
+    updateStatus(0, 0);
+
+    var target, digits, padWidth, thinDots;
+
+    if (type === "brute-4") {
+      digits = 4;
+      target = makeBruteTarget(4);
+      padWidth = 5;
+      thinDots = "●●●●";
+    } else if (type === "brute-6") {
+      digits = 6;
+      target = makeBruteTarget(6);
+      padWidth = 7;
+      thinDots = "●●●●●●";
+    } else {
+      target = makeDictTarget();
+      padWidth = 3;
+      thinDots = "●●●●";
+    }
+
+    targetDisplay.textContent = "正解: " + thinDots + "（照合中…）";
+
+    var activeBtn = type === "brute-4" ? buttons[0]
+                  : type === "brute-6" ? buttons[1] : buttons[2];
+    setButtonsDisabled(true, activeBtn);
+
+    var onTick = function (data) {
+      updateStatus(data.attempts, data.timeMs);
+
+      // 6桁が長引いた場合の注記
+      if (type === "brute-6" && !longRunNoted && data.timeMs > 5000) {
+        longRunNoted = true;
+        appendNote("まだ探索中です…");
+      }
+
+      if (type === "dict") {
+        // 全件表示（force）: match でない tick はここでログ
+        if (data.candidate !== target) {
+          appendLog(data.attempts, data.candidate, false, padWidth);
+        }
+      } else {
+        var interval = type === "brute-4" ? 100 : 1000;
+        if (data.attempts % interval === 0) {
+          appendLog(data.attempts, data.candidate, false, padWidth);
+        }
+      }
+    };
+
+    var onComplete = function (result) {
+      updateStatus(result.attempts, result.timeMs);
+      appendLog(result.attempts, result.target, true, padWidth);
+      targetDisplay.textContent = "正解: " + result.target;
+
+      if (!result.notFound) {
+        addResult(type, result.target, result.attempts, result.timeMs);
+        rebuildTable();
+        animateChart();
+        updateSummary();
+      }
+
+      running = false;
+      setButtonsDisabled(false);
+    };
+
+    if (type === "dict") {
+      DictionaryRunner({
+        target: target,
+        dictionary: DICTIONARY,
+        onTick: onTick,
+        onComplete: onComplete
+      });
+    } else {
+      BruteForceRunner({
+        target: target,
+        digits: digits,
+        onTick: onTick,
+        onComplete: onComplete
+      });
+    }
+  }
+
+  buttons[0].addEventListener("click", function () { startAttack("brute-4"); });
+  buttons[1].addEventListener("click", function () { startAttack("brute-6"); });
+  buttons[2].addEventListener("click", function () { startAttack("dict"); });
+
+  /* ============================================================
+   * チャートタブ
+   * ============================================================ */
+  var tabAttempts = document.getElementById("tab-attempts");
+  var tabTime = document.getElementById("tab-time");
+
+  function selectTab(mode) {
+    chartMode = mode;
+    tabAttempts.classList.toggle("active", mode === "attempts");
+    tabTime.classList.toggle("active", mode === "time");
+    drawChart(results, chartMode);
+  }
+  tabAttempts.addEventListener("click", function () { selectTab("attempts"); });
+  tabTime.addEventListener("click", function () { selectTab("time"); });
+
+  /* ============================================================
+   * 初期描画
+   * ============================================================ */
+  window.addEventListener("resize", function () {
+    drawChart(results, chartMode);
+  });
+
+  // フォント読み込み後に再描画（メトリクスずれ防止）
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () {
+      drawChart(results, chartMode);
+    });
+  }
+
+  drawChart(results, chartMode);
+
+})();
+</script>
+</body>
+</html>
